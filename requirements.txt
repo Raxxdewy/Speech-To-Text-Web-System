@@ -6,3 +6,4 @@ av==16.1.0
 opencc-python-reimplemented==0.1.7
 pytest==9.2.0
 httpx==0.28.1
+jiwer==4.0.0

@@ -1,0 +1,3 @@
+﻿language,test_files,requests_sent,successes,success_rate_percent,error_rate_all_percent,error_rate_success_percent,mean_response_s,p95_response_s,overall_rtf,timeouts,failures,empty_results
+zh,10,10,10,100.0,20.059,20.059,0.573801,0.790321,0.055429,0,0,0
+en,10,10,10,100.0,17.0404,17.0404,0.554428,0.738845,0.05589,0,0,0
