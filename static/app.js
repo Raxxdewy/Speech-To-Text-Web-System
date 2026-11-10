@@ -33,7 +33,7 @@ async function submit(file) {
     $('duration').textContent = `${result.duration_seconds} 秒`;
     $('processing').textContent = `${result.processing_seconds} 秒`;
     $('record-state').textContent = '识别完成'; status(result.text ? '识别完成，可以继续录音或上传。' : '没有检测到可识别的语音，可以重试。');
-  } catch (error) { $('record-state').textContent = '识别失败'; status(`识别失败：${error.message}。请重试。`, true); }
+  } catch (error) { $('record-state').textContent = '识别失败'; status(`识别失败：${error.message}`, true); }
   finally { busy = false; controls(); }
 }
 $('start').addEventListener('click', async () => {

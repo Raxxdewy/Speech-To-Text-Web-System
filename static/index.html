@@ -10,19 +10,19 @@
 <body>
   <main class="workspace">
     <header><div class="brand">声<span> / </span>文</div><div class="local">● 本地处理 · 支持离线</div></header>
-    <section class="intro"><p>语音转文字</p><h1>说出来，<br>留下文字。</h1><p>录制一段语音，或上传音频文件。识别在本机完成。</p></section>
+    <section class="intro"><p>语音转文字，录制一段语音，或上传音频文件，识别将在本机完成。</p></section>
     <div class="layout">
       <section class="input-panel" aria-labelledby="input-title">
         <h2 id="input-title">输入音频</h2>
         <label for="language">识别语言</label>
-        <select id="language"><option value="zh">中文普通话</option><option value="en">English</option></select>
+        <select id="language"><option value="zh">Chinese</option><option value="en">English</option></select>
         <div class="record-area">
           <div class="record-info"><span class="dot" id="dot"></span><span id="record-state">准备录音</span><strong id="timer">00:00</strong></div>
           <p>点击开始录音，最长 60 秒。</p>
           <div class="actions"><button id="start">Start Recording</button><button id="stop" class="secondary" disabled>Stop Recording</button></div>
         </div>
         <div class="separator"><span>或上传文件</span></div>
-        <label for="file">选择 WAV 或 WebM 音频，最大 10 MiB</label>
+        <label for="file">选择 WAV 或 WebM 音频，最大 10 MB</label>
         <input type="file" id="file" accept=".wav,.webm,audio/wav,audio/webm">
         <button id="upload" class="secondary">上传并识别</button>
         <p class="status" id="status" role="status" aria-live="polite">等待音频输入。</p>

@@ -38,7 +38,7 @@ async def transcribe(file: UploadFile = File(...), language: Literal["zh", "en"]
         while chunk := await file.read(1024 * 1024):
             size += len(chunk)
             if size > MAX_FILE_SIZE:
-                raise HTTPException(413, "音频文件不能超过 10 MiB。")
+                raise HTTPException(413, "音频文件不能超过 10 MB。")
             chunks.append(chunk)
     finally:
         await file.close()
