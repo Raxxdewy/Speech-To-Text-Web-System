@@ -6,7 +6,7 @@ import wave
 import httpx
 import pytest
 
-import asr_test
+from tests import asr_test
 
 
 @pytest.fixture
@@ -86,3 +86,17 @@ def test_float_pcm_wav_duration(tmp_path):
         row, attempted, _, _ = asr_test.evaluate_one(client, "http://test", 60, "en", path, "hello")
     assert attempted and row["status"] == "success"
     assert row["duration_s"] == 1
+
+
+def test_create_next_run_dir_never_overwrites(tmp_path):
+    (tmp_path / "1.0.1").mkdir()
+    (tmp_path / "1.0.3").mkdir()
+    (tmp_path / "1.0.3" / "keep.txt").write_text("keep", encoding="utf-8")
+    (tmp_path / "other").mkdir()
+    assert asr_test.create_next_run_dir(tmp_path).name == "1.0.4"
+    assert asr_test.create_next_run_dir(tmp_path).name == "1.0.5"
+    assert (tmp_path / "1.0.3" / "keep.txt").read_text(encoding="utf-8") == "keep"
+
+
+def test_first_run_starts_at_101(tmp_path):
+    assert asr_test.create_next_run_dir(tmp_path / "results").name == "1.0.1"

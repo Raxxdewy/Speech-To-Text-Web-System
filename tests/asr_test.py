@@ -4,6 +4,7 @@ import argparse
 import csv
 import math
 import random
+import re
 import time
 import unicodedata
 from io import BytesIO
@@ -15,7 +16,8 @@ import jiwer
 from faster_whisper.audio import decode_audio
 from opencc import OpenCC
 
-ROOT = Path(__file__).resolve().parent
+ROOT = Path(__file__).resolve().parent.parent
+RESULTS_ROOT = ROOT / "tests" / "results"
 CONVERTER = OpenCC("t2s")
 DETAIL_FIELDS = ["language", "file_name", "duration_s", "reference", "prediction", "response_s", "rtf", "error_rate", "status", "error_message"]
 SUMMARY_FIELDS = ["language", "test_files", "requests_sent", "successes", "success_rate_percent", "error_rate_all_percent", "error_rate_success_percent", "mean_response_s", "p95_response_s", "overall_rtf", "timeouts", "failures", "empty_results"]
@@ -114,6 +116,21 @@ def summarize(language, records):
                 empty_results=sum(r[0]["status"] == "empty" for r in all_records))
 
 
+def create_next_run_dir(results_root):
+    """Reserve the next 1.0.x directory without overwriting any existing run."""
+    results_root.mkdir(parents=True, exist_ok=True)
+    versions = [int(match.group(1)) for path in results_root.iterdir()
+                if (match := re.fullmatch(r"1\.0\.(\d+)", path.name))]
+    version = max(versions, default=0) + 1
+    while True:
+        output_dir = results_root / f"1.0.{version}"
+        try:
+            output_dir.mkdir()
+            return output_dir
+        except FileExistsError:
+            version += 1
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--zh-audio", type=Path, default=ROOT / "asr_data_set/test_zh/test_zh_demo")
@@ -124,7 +141,7 @@ def main():
     parser.add_argument("--timeout", type=float, default=60)
     parser.add_argument("--count", default="100", help="每种语言数量，或 all")
     parser.add_argument("--seed", type=int, default=42)
-    parser.add_argument("--output-dir", type=Path, default=ROOT / "asr_results")
+    parser.add_argument("--output-dir", type=Path, default=None, help="自定义输出目录；默认自动创建 tests/results/1.0.x")
     args = parser.parse_args()
     try:
         count = None if args.count.lower() == "all" else int(args.count)
@@ -138,8 +155,9 @@ def main():
                     raise ValueError(f"{lang} 参考文本归一化后为空")
     except (OSError, ValueError) as exc:
         parser.error(str(exc))
-    args.output_dir.mkdir(parents=True, exist_ok=True)
-    detail_path, summary_path = (args.output_dir / "test_details.csv", args.output_dir / "test_summary.csv")
+    output_dir = args.output_dir if args.output_dir is not None else create_next_run_dir(RESULTS_ROOT)
+    output_dir.mkdir(parents=True, exist_ok=True)
+    detail_path, summary_path = (output_dir / "test_details.csv", output_dir / "test_summary.csv")
     if detail_path.exists() or summary_path.exists():
         parser.error("输出文件已存在；请使用新的 --output-dir，避免覆盖已有结果")
     records = []
