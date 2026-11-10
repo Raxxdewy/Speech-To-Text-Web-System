@@ -108,6 +108,21 @@ def test_reject_other_audio_format(client):
     assert response.status_code == 400
 
 
+def test_mp3_renamed_to_wav_is_rejected_by_actual_format(client):
+    output = io.BytesIO()
+    with av.open(output, "w", format="mp3") as container:
+        stream = container.add_stream("libmp3lame", rate=16000)
+        frame = av.AudioFrame.from_ndarray(np.zeros((1, 16000), dtype=np.int16), format="s16", layout="mono")
+        frame.sample_rate = 16000
+        for packet in stream.encode(frame):
+            container.mux(packet)
+        for packet in stream.encode(None):
+            container.mux(packet)
+    response = client.post("/api/transcribe", files={"file": ("renamed.wav", output.getvalue(), "audio/wav")}, data={"language": "zh"})
+    assert response.status_code == 400
+    assert "不支持" in response.json()["detail"]
+
+
 def test_asr_passes_language_and_consumes_segments(monkeypatch):
     calls = []
     class Segment:

@@ -19,15 +19,15 @@ from opencc import OpenCC
 ROOT = Path(__file__).resolve().parent.parent
 RESULTS_ROOT = ROOT / "tests" / "results"
 CONVERTER = OpenCC("t2s")
-DETAIL_FIELDS = ["language", "file_name", "duration_s", "reference", "prediction", "response_s", "rtf", "error_rate", "status", "error_message"]
-SUMMARY_FIELDS = ["language", "test_files", "requests_sent", "successes", "success_rate_percent", "error_rate_all_percent", "error_rate_success_percent", "mean_response_s", "p95_response_s", "overall_rtf", "timeouts", "failures", "empty_results"]
+DETAIL_FIELDS = ["language", "file_name", "duration_s", "reference", "prediction", "response_s", "rtf", "error_rate", "status", "error_message", "mixed_zh_cer_percent", "mixed_en_wer_percent"]
+SUMMARY_FIELDS = ["language", "test_files", "requests_sent", "successes", "success_rate_percent", "error_rate_all_percent", "error_rate_success_percent", "mean_response_s", "p95_response_s", "overall_rtf", "timeouts", "failures", "empty_results", "scoring_policy", "mixed_reference_count", "mixed_success_count", "mixed_zh_cer_all_percent", "mixed_zh_cer_success_percent", "mixed_en_wer_all_percent", "mixed_en_wer_success_percent"]
+SCORING_POLICY = "v2-zh-latin-lowercase-mixed-no-number-conversion"
 
 
 def normalize(text, language, prediction=False):
     if language == "zh" and prediction:
         text = CONVERTER.convert(text)
-    if language == "en":
-        text = text.lower()
+    text = text.lower()
     text = "".join(ch for ch in text if not unicodedata.category(ch).startswith("P"))
     return "".join(text.split()) if language == "zh" else " ".join(text.split())
 
@@ -41,10 +41,34 @@ def edit_counts(reference, prediction, language):
     return result.substitutions + result.deletions + result.insertions, result.hits + result.substitutions + result.deletions
 
 
+def mixed_components(text, prediction=False):
+    """Extract CJK characters and Latin words without changing the raw text."""
+    if prediction:
+        text = CONVERTER.convert(text)
+    text = normalize(text, "en")  # Preserve spaces between Latin words.
+    chinese = "".join(ch for ch in text if unicodedata.name(ch, "").startswith(("CJK UNIFIED IDEOGRAPH", "CJK COMPATIBILITY IDEOGRAPH")))
+    latin = "".join(ch if ch.isalpha() and "LATIN" in unicodedata.name(ch, "") else " " for ch in text)
+    return chinese, " ".join(latin.split())
+
+
+def mixed_counts(reference, prediction):
+    ref_zh, ref_en = mixed_components(reference)
+    if not ref_zh or not ref_en:
+        return None
+    hyp_zh, hyp_en = mixed_components(prediction, prediction=True)
+    zh_result = jiwer.process_characters(ref_zh, hyp_zh)
+    en_result = jiwer.process_words(ref_en, hyp_en)
+    def counts(result):
+        return (result.substitutions + result.deletions + result.insertions,
+                result.hits + result.substitutions + result.deletions)
+    return counts(zh_result), counts(en_result)
+
+
 def load_samples(audio_dir, tsv_path, count, seed):
     refs = {}
     with tsv_path.open(encoding="utf-8-sig", newline="") as handle:
-        for number, row in enumerate(csv.reader(handle, delimiter="\t"), 1):
+        # FLEURS TSV fields can contain unmatched literal quotation marks.
+        for number, row in enumerate(csv.reader(handle, delimiter="\t", quoting=csv.QUOTE_NONE), 1):
             if len(row) < 4:
                 raise ValueError(f"TSV 第 {number} 行列数不足: {tsv_path}")
             if row[1] in refs:
@@ -93,6 +117,11 @@ def evaluate_one(client, url, timeout, language, path, reference):
         row.update(status="error", error_message=f"{type(exc).__name__}: {exc}")
     errors, words = edit_counts(reference, row["prediction"] if row["status"] == "success" else "", language)
     row["error_rate"] = round(100 * errors / words, 4)
+    mixed = mixed_counts(reference, row["prediction"] if row["status"] == "success" else "") if language == "zh" else None
+    if mixed:
+        (zh_errors, zh_total), (en_errors, en_total) = mixed
+        row["mixed_zh_cer_percent"] = round(100 * zh_errors / zh_total, 4)
+        row["mixed_en_wer_percent"] = round(100 * en_errors / en_total, 4)
     return row, attempted, errors, words
 
 
@@ -105,6 +134,13 @@ def summarize(language, records):
         return round(100 * sum(r[2] for r in items) / denominator, 4) if denominator else ""
     times = sorted(r[0]["response_s"] for r in successful)
     audio_seconds = sum(r[0]["duration_s"] for r in successful)
+    mixed = [(r, mixed_counts(r[0].get("reference", ""), r[0].get("prediction", "") if r[0]["status"] == "success" else ""))
+             for r in all_records] if language == "zh" else []
+    mixed = [(r, counts) for r, counts in mixed if counts is not None]
+    def mixed_rate(items, index):
+        denominator = sum(counts[index][1] for _, counts in items)
+        return round(100 * sum(counts[index][0] for _, counts in items) / denominator, 4) if denominator else ""
+    mixed_success = [(r, counts) for r, counts in mixed if r[0]["status"] == "success"]
     return dict(language=language, test_files=len(all_records), requests_sent=attempts, successes=len(successful),
                 success_rate_percent=round(100 * len(successful) / attempts, 4) if attempts else "",
                 error_rate_all_percent=rate(all_records), error_rate_success_percent=rate(successful),
@@ -113,7 +149,10 @@ def summarize(language, records):
                 overall_rtf=round(sum(times) / audio_seconds, 6) if audio_seconds else "",
                 timeouts=sum(r[0]["status"] == "timeout" for r in all_records),
                 failures=sum(r[0]["status"] == "error" for r in all_records),
-                empty_results=sum(r[0]["status"] == "empty" for r in all_records))
+                empty_results=sum(r[0]["status"] == "empty" for r in all_records), scoring_policy=SCORING_POLICY,
+                mixed_reference_count=len(mixed), mixed_success_count=len(mixed_success),
+                mixed_zh_cer_all_percent=mixed_rate(mixed, 0), mixed_zh_cer_success_percent=mixed_rate(mixed_success, 0),
+                mixed_en_wer_all_percent=mixed_rate(mixed, 1), mixed_en_wer_success_percent=mixed_rate(mixed_success, 1))
 
 
 def create_next_run_dir(results_root):

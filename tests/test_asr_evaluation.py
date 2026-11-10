@@ -25,6 +25,59 @@ def test_zh_prediction_converted_before_cer_but_english_unchanged():
     assert asr_test.normalize("A，  B!", "en") == "a b"
 
 
+def test_chinese_latin_case_only_and_no_number_conversion():
+    assert asr_test.edit_counts("使用 OpenCode 开发", "使用 opencode 開發", "zh")[0] == 0
+    assert asr_test.edit_counts("有二十个人", "有20个人", "zh")[0] > 0
+
+
+def test_mixed_metrics_word_boundaries_and_absent_reference():
+    assert asr_test.mixed_counts("使用 OpenCode 开发", "使用 OPEN code 開發") == ((0, 4), (2, 1))
+    assert asr_test.mixed_counts("纯中文", "纯中文 english") is None
+    assert asr_test.mixed_counts("English only", "English only") is None
+    assert asr_test.mixed_counts("中文 café", "中文 CAFÉ") == ((0, 2), (0, 1))
+
+
+def test_mixed_rows_and_micro_averaging(audio_path):
+    def handler(_):
+        return httpx.Response(200, json={"text": "使用 OPEN code 開發"})
+    with httpx.Client(transport=httpx.MockTransport(handler)) as client:
+        record = asr_test.evaluate_one(client, "http://test", 60, "zh", audio_path, "使用 OpenCode 开发")
+    assert record[0]["prediction"] == "使用 OPEN code 開發"
+    assert record[0]["mixed_zh_cer_percent"] == 0
+    assert record[0]["mixed_en_wer_percent"] == 200
+    failed = (dict(record[0], reference="你好 world", prediction="", status="timeout"), True, 2, 2)
+    summary = asr_test.summarize("zh", [record, failed])
+    assert summary["mixed_reference_count"] == 2
+    assert summary["mixed_success_count"] == 1
+    assert summary["mixed_zh_cer_all_percent"] == pytest.approx(100 * 2 / 6, abs=0.001)
+    assert summary["mixed_en_wer_all_percent"] == 150
+    assert summary["mixed_en_wer_success_percent"] == 200
+    assert summary["scoring_policy"] == asr_test.SCORING_POLICY
+
+
+def test_result_files_include_policy_and_mixed_columns(tmp_path, audio_path, monkeypatch):
+    import sys
+
+    monkeypatch.setattr(asr_test, "RESULTS_ROOT", tmp_path / "results")
+    monkeypatch.setattr(asr_test, "load_samples", lambda *_: [(audio_path, "中文 Hello")])
+    original_client = httpx.Client
+    transport = httpx.MockTransport(lambda _: httpx.Response(200, json={"text": "中文 HELLO"}))
+    monkeypatch.setattr(asr_test.httpx, "Client", lambda **_: original_client(transport=transport))
+    monkeypatch.setattr(sys, "argv", ["asr_test.py", "--count", "1"])
+    asr_test.main()
+    directory = tmp_path / "results" / "1.0.1"
+    with (directory / "test_details.csv").open(encoding="utf-8-sig", newline="") as handle:
+        rows = list(csv.DictReader(handle))
+    assert rows[0]["prediction"] == "中文 HELLO"
+    assert rows[0]["mixed_zh_cer_percent"] == "0.0"
+    assert rows[0]["mixed_en_wer_percent"] == "0.0"
+    assert rows[1]["mixed_en_wer_percent"] == ""
+    with (directory / "test_summary.csv").open(encoding="utf-8-sig", newline="") as handle:
+        summaries = list(csv.DictReader(handle))
+    assert summaries[0]["scoring_policy"] == asr_test.SCORING_POLICY
+    assert summaries[0]["mixed_reference_count"] == "1"
+
+
 def test_weighted_counts_and_statuses(audio_path):
     def handler(request):
         assert b'name="language"' in request.content
@@ -67,6 +120,19 @@ def test_fixed_seed_and_tsv_matching(tmp_path, audio_path):
             writer.writerow([i, f"{i}.wav", "raw", "标准答案"])
     assert asr_test.load_samples(tmp_path, tsv, 3, 42) == asr_test.load_samples(tmp_path, tsv, 3, 42)
     assert len(asr_test.load_samples(tmp_path, tsv, None, 42)) == 5
+
+
+@pytest.mark.parametrize("language,reference,prediction", [
+    ("zh", '“你好，世界。', "你好世界"),
+    ("en", '"Hello, world.', "hello world"),
+])
+def test_unmatched_quotes_do_not_merge_tsv_fields(tmp_path, audio_path, language, reference, prediction):
+    tsv = tmp_path / "refs.tsv"
+    tsv.write_text(f'1\t{audio_path.name}\traw\t{reference}\t" h | e | l | l | o |\t16000\n', encoding="utf-8")
+    samples = asr_test.load_samples(tmp_path, tsv, 1, 42)
+    assert samples == [(audio_path, reference)]
+    errors, _ = asr_test.edit_counts(samples[0][1], prediction, language)
+    assert errors == 0
 
 
 def test_p95_nearest_rank():
