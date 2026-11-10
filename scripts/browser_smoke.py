@@ -13,7 +13,7 @@ with sync_playwright() as playwright:
     page.locator("#file").set_input_files(str(Path(sys.argv[1]).resolve()))
     page.locator("#language").select_option(sys.argv[2])
     page.locator("#upload").click()
-    page.wait_for_function("document.querySelector('#record-state').textContent === '识别完成'", timeout=120000)
+    page.wait_for_function("document.querySelector('#status').textContent.startsWith('识别完成')", timeout=120000)
     print("Recognized:", page.locator("#result").inner_text())
     print("Status:", page.locator("#status").inner_text())
     browser.close()
