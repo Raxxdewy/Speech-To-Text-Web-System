@@ -1,6 +1,6 @@
 # 本地语音转文字
 
-通过浏览器录音或上传 WAV/WebM 音频，在本机使用 Whisper base 多语言模型进行中英文转写。识别过程不调用云端服务。
+通过浏览器录音或上传 WAV/WebM 音频，在本机使用 Whisper small 多语言模型进行中英文转写。识别过程不调用云端服务。
 
 ## 环境与安装
 
@@ -12,7 +12,7 @@ python scripts/download_model.py
 python -m uvicorn app.main:app --host 127.0.0.1 --port 8000
 ```
 
-首次下载模型需要网络，权重约 145 MB，存放于 `models/whisper-base`。模型准备完成后，运行与识别只从本地读取模型。访问 <http://127.0.0.1:8000>，并按浏览器提示授权麦克风。`/health` 只表示 Web 服务存活，不表示模型已就绪。
+首次下载模型需要网络，权重约 484 MB，存放于 `models/whisper-small`。模型准备完成后，运行与识别只从本地读取模型。原 base 模型可保留用于对照，不是当前服务使用的模型。访问 <http://127.0.0.1:8000>，并按浏览器提示授权麦克风。`/health` 只表示 Web 服务存活，不表示模型已就绪。
 
 开发机可通过 `conda activate /Users/chen/Practice/.conda` 激活本项目独立环境；该路径仅用于本机开发，不是 Windows 运行要求。
 

@@ -1,5 +1,7 @@
 # 设计
 
+当前模型已在 1.0.4 对照跑测时切换为 Whisper small 多语言版（`models/whisper-small`），CPU INT8 与其他参数不变。以下 base 选型描述是初始设计记录；当前对照结果见 `docs/test-report.md`。
+
 浏览器 MediaRecorder 采集 WebM/Opus，文件上传和录音均以 multipart 提交到 FastAPI。后端限制文件大小、使用 PyAV 解码为 16 kHz 单声道样本，通过样本数计算时长，使用 faster-whisper 运行本地 Whisper base 多语言模型（CPU INT8）。模型从固定本地目录延迟加载并复用。推理以锁串行执行，模型初始化和推理不阻塞事件循环。
 
 识别完成后，仅对 `zh` 结果使用本地 OpenCC `t2s` 将繁体转换为简体；`en` 结果保持原样。转换不纠正语音识别错误。

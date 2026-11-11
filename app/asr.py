@@ -8,7 +8,7 @@ import numpy as np
 from faster_whisper import WhisperModel
 from faster_whisper.vad import get_speech_timestamps
 
-MODEL_DIR = Path(__file__).resolve().parent.parent / "models" / "whisper-base"
+MODEL_DIR = Path(__file__).resolve().parent.parent / "models" / "whisper-small"
 _model = None
 _lock = Lock()
 PrecheckLanguage = Literal["zh", "en", "mixed", "uncertain", "no_speech", "unsupported"]
