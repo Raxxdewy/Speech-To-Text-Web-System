@@ -13,7 +13,8 @@ from app.main import app
 
 
 @pytest.fixture
-def client():
+def client(monkeypatch):
+    monkeypatch.setattr(asr, "precheck_language", lambda _: "zh")
     return TestClient(app)
 
 
@@ -36,6 +37,7 @@ def test_health_and_page(client):
 @pytest.mark.parametrize("language", ["zh", "en"])
 def test_transcribe_wav(client, wav_bytes, monkeypatch, language):
     seen = []
+    monkeypatch.setattr(asr, "precheck_language", lambda _: language)
     monkeypatch.setattr(asr, "transcribe", lambda samples, lang: seen.append((len(samples), lang)) or "hello")
     response = client.post("/api/transcribe", files={"file": ("test.wav", wav_bytes, "audio/wav")}, data={"language": language})
     assert response.status_code == 200
@@ -63,6 +65,7 @@ def test_size_limit(client):
 
 
 def test_model_failure(client, wav_bytes, monkeypatch):
+    monkeypatch.setattr(asr, "precheck_language", lambda _: "en")
     def fail(*args):
         raise RuntimeError("failure")
     monkeypatch.setattr(asr, "transcribe", fail)
@@ -72,6 +75,7 @@ def test_model_failure(client, wav_bytes, monkeypatch):
 
 
 def test_empty_result(client, wav_bytes, monkeypatch):
+    monkeypatch.setattr(asr, "precheck_language", lambda _: "en")
     monkeypatch.setattr(asr, "transcribe", lambda *_: "")
     response = client.post("/api/transcribe", files={"file": ("test.wav", wav_bytes)}, data={"language": "en"})
     assert response.status_code == 200
@@ -138,6 +142,7 @@ def test_asr_passes_language_and_consumes_segments(monkeypatch):
 
 @pytest.mark.parametrize(("language", "expected"), [("zh", "欢迎使用语音识别系统"), ("en", "歡迎使用語音識別系統")])
 def test_only_chinese_results_are_converted(client, wav_bytes, monkeypatch, language, expected):
+    monkeypatch.setattr(asr, "precheck_language", lambda _: language)
     monkeypatch.setattr(asr, "transcribe", lambda *_: "歡迎使用語音識別系統")
     response = client.post("/api/transcribe", files={"file": ("test.wav", wav_bytes)}, data={"language": language})
     assert response.status_code == 200

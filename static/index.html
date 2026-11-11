@@ -14,8 +14,9 @@
     <div class="layout">
       <section class="input-panel" aria-labelledby="input-title">
         <h2 id="input-title">输入音频</h2>
-        <label for="language">识别语言</label>
+        <label for="language">识别模式</label>
         <select id="language"><option value="zh">Chinese</option><option value="en">English</option></select>
+        <p>中英混合的录音或音频请选择 Chinese模式，当上传音频或录音与选择模式不匹配时不会转写（注：模型自识别可能存在误差）</p>
         <div class="record-area">
           <div class="record-info"><span class="dot" id="dot"></span><span id="record-state">准备录音</span><strong id="timer">00:00</strong></div>
           <p>点击开始录音，最长 60 秒。</p>
@@ -25,12 +26,14 @@
         <label for="file">选择 WAV 或 WebM 音频，最大 10 MB</label>
         <input type="file" id="file">
         <button id="upload" class="secondary">上传并识别</button>
+        <button id="retry" class="secondary" hidden>用当前模式重试同一音频</button>
         <p class="status" id="status" role="status" aria-live="polite">等待音频输入</p>
       </section>
       <section class="result-panel" aria-labelledby="result-title">
         <div class="result-header"><div><p class="result-caption">转写结果</p><h2 id="result-title">文字记录</h2></div><button id="copy" class="copy" disabled>复制文字</button></div>
         <div id="result" class="result" tabindex="0">识别完成后，文字会显示在这里</div>
-        <dl><div><dt>结果语言</dt><dd id="result-language">—</dd></div><div><dt>音频时长</dt><dd id="duration">—</dd></div><div><dt>处理耗时</dt><dd id="processing">—</dd></div></dl>
+        <p id="precheck-message" class="status" role="alert" hidden></p>
+        <dl><div><dt>本次识别模式</dt><dd id="result-language">—</dd></div><div><dt>语言预检（估计）</dt><dd id="precheck-language">—</dd></div><div><dt>音频时长</dt><dd id="duration">—</dd></div><div><dt>处理耗时</dt><dd id="processing">—</dd></div></dl>
       </section>
     </div>
     <footer>音频仅发送到本机服务，不使用云端语音识别。</footer>

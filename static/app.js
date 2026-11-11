@@ -1,5 +1,6 @@
 const $ = id => document.getElementById(id);
 let recorder, stream, chunks = [], interval, startedAt, busy = false, recordingFailed = false;
+let pendingAudio = null;
 const maxBytes = 10 * 1024 * 1024;
 
 function status(message, error = false) { $('status').textContent = message; $('status').classList.toggle('error', error); }
@@ -9,6 +10,7 @@ function controls(recording = false) {
   $('upload').disabled = busy || recording;
   $('file').disabled = busy || recording;
   $('language').disabled = busy || recording;
+  $('retry').disabled = busy || recording;
   $('dot').classList.toggle('active', recording);
 }
 function release() { clearInterval(interval); if (stream) stream.getTracks().forEach(track => track.stop()); stream = null; }
@@ -20,6 +22,10 @@ function tick() {
 function clearResult() {
   $('result').textContent = '识别完成后，文字会显示在这里';
   $('result-language').textContent = '—';
+  $('precheck-language').textContent = '—';
+  $('precheck-message').textContent = '';
+  $('precheck-message').hidden = true;
+  $('retry').hidden = true;
   $('duration').textContent = '—';
   $('processing').textContent = '—';
   $('copy').disabled = true;
@@ -28,12 +34,23 @@ async function submit(file) {
   clearResult();
   if (!file || !file.size) return status('请选择非空音频文件。', true);
   if (file.size > maxBytes) return status('音频文件不能超过 10 MB', true);
+  pendingAudio = file;
   const language = $('language').value;
-  busy = true; controls(); status('正在本机识别，请稍候。');
+  $('result-language').textContent = language === 'zh' ? '中文普通话' : 'English';
+  busy = true; controls(); status('正在本机预检，通过后进行识别，请稍候。');
   const data = new FormData(); data.append('file', file); data.append('language', language);
   try {
     const response = await fetch('/api/transcribe', { method: 'POST', body: data });
     const result = await response.json();
+    const detectedNames = { zh: '可能为中文', en: '可能为英文', mixed: '可能为中英混合', uncertain: '无法确定', no_speech: '未检测到语音', unsupported: '可能含其他语言' };
+    $('precheck-language').textContent = detectedNames[result.detected_language] || '—';
+    if (!response.ok && result.code) {
+      $('precheck-message').textContent = result.detail;
+      $('precheck-message').hidden = false;
+      $('retry').hidden = false;
+      status('预检未通过，本次未进行文字转换。请查看提示后重试。', true);
+      return;
+    }
     if (!response.ok) throw new Error(typeof result.detail === 'string' ? result.detail : '请求无效，请检查文件和语言。');
     $('result').textContent = result.text || '没有检测到可识别的语音。';
     $('copy').disabled = !result.text;
@@ -64,5 +81,6 @@ $('start').addEventListener('click', async () => {
 });
 $('stop').addEventListener('click', () => { if (recorder?.state === 'recording') recorder.stop(); });
 $('upload').addEventListener('click', () => submit($('file').files[0]));
+$('retry').addEventListener('click', () => { if (pendingAudio) submit(pendingAudio); });
 $('copy').addEventListener('click', async () => { try { await navigator.clipboard.writeText($('result').textContent); status('文字已复制。'); } catch { status('复制失败，请手动选择文字复制。', true); } });
 window.addEventListener('beforeunload', release);
