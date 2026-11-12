@@ -2,9 +2,33 @@
 
 通过浏览器录音或上传 WAV/WebM 音频，在本机使用 Whisper small 多语言模型进行中英文转写。识别过程不调用云端服务。
 
+## 交付状态与文档导航
+
+原始任务以 [Interview.md](Interview.md) 为准。当前支持停止录音后识别、音频上传、手动中英文模式、本地语言预检、结果复制和异常提示；**未实现边录边出字幕的实时识别**。
+
+本机已有 51 项常规测试通过及 small 模型中英文各 10 条真实接口跑测。Windows 11 x64、物理麦克风、真正断外网的人工验收仍待补充，不能将本机自动化结果视为这些项目已通过。原题指定的三份 `samples/` 交付文件目前也未准备齐全。
+
+| 文档 | 用途 |
+|---|---|
+| [需求与边界](docs/requirements.md) | F1–F6 对照、附加规则及不做范围 |
+| [系统设计](docs/design.md) | 模块、音频流程、接口、模型选型及限制 |
+| [测试报告](docs/test-report.md) | 已执行结果、Mock/真实测试区分、人工验收表 |
+| [AI 开发记录](docs/ai-development.md) | 三阶段过程、实际问题及候选人待确认内容 |
+| [交付检查清单](docs/delivery-checklist.md) | **提交前需要你补充、执行和确认的事项** |
+
 ## 环境与安装
 
 需要 Python 3.12、Windows 11 x64（验收环境）或 macOS，以及最新版 Chrome/Edge。无需 Node.js、Docker、GPU 或系统 FFmpeg。使用项目目录作为当前目录：
+
+建议新建隔离环境。Windows 的命令提示符（cmd）中可先执行：
+
+```bat
+python --version
+python -m venv .venv
+.venv\Scripts\activate.bat
+```
+
+确认输出为 Python 3.12，再执行下列统一安装、模型准备和启动命令。macOS/Linux 可用 `python3.12 -m venv .venv` 和 `source .venv/bin/activate`。Conda 只是开发时使用的环境工具，不是运行项目的必要条件。
 
 ```bash
 python -m pip install -r requirements.txt
@@ -14,7 +38,11 @@ python -m uvicorn app.main:app --host 127.0.0.1 --port 8000
 
 首次下载模型需要网络，权重约 484 MB，存放于 `models/whisper-small`。模型准备完成后，运行与识别只从本地读取模型。原 base 模型可保留用于对照，不是当前服务使用的模型。访问 <http://127.0.0.1:8000>，并按浏览器提示授权麦克风。`/health` 只表示 Web 服务存活，不表示模型已就绪。
 
-开发机可通过 `conda activate /Users/chen/Practice/.conda` 激活本项目独立环境；该路径仅用于本机开发，不是 Windows 运行要求。
+本机开发也可使用已有 `.conda` 环境中的解释器；该目录不应打包交付。所有命令须在项目根目录执行，启动入口必须保留为 `app.main:app`。仅访问本机 `127.0.0.1`，不需要 HTTPS、外部域名或数据库。
+
+模型下载脚本固定仓库 `Systran/faster-whisper-small` 和 revision `536b0662742c02347bc0e980a01041f333bce120`，只下载四个运行文件：`config.json`、`model.bin`、`tokenizer.json`、`vocabulary.txt`。若下载失败可重新执行同一脚本；不要把 OpenAI 原版 `.pt` 权重直接当作这里使用的 CTranslate2 格式。
+
+模型权重不要求提交到 Git。网络准备完成后，本机模型可随目录一起复制到另一台机器的相同相对位置；完整离线运行还需要目标机器已安装 Python 依赖。Windows 预编译依赖安装尚待目标机实测，不能要求验收者从源码编译特殊原生依赖。
 
 ## 使用与测试
 
@@ -29,7 +57,42 @@ python -m pytest -q
 python scripts/test_real_model.py
 ```
 
-常规 pytest 使用模拟模型，不需要麦克风、模型文件或模型下载。真实模型测试需要事先准备模型及 `samples/chinese.wav`、`samples/english.wav`，会禁用 Python socket 网络连接并打印识别结果，需与 `samples/reference.txt` 人工比对。另可按照 `docs/test-report.md` 执行浏览器手动验证。
+常规 pytest 使用模拟模型，不需要麦克风、模型文件或模型下载。真实模型测试需要事先准备模型及 `samples/chinese.wav`、`samples/english.wav`，会禁用 Python socket 网络连接并打印识别结果，需与 `samples/reference.txt` 人工比对。**上述三个样本文件当前缺失，不能直接把默认真实模型命令写成已可复现通过。** 用户须先提供或确认有分发权限的中英文样本及人工文本。
+
+现有真实模型脚本也接受自定义路径，不需要先启动 Uvicorn：
+
+```bash
+python scripts/test_real_model.py asr_data_set/test_zh/test_zh_demo/12920606526708767779.wav asr_data_set/test_en/test_en_demo/12741024238657315067.wav
+```
+
+以上命令依赖单独提供的评测数据；`asr_data_set/` 已被 `.gitignore` 排除，克隆源码不会自动取得数据。脚本只断言请求成功和文本非空，不自动证明识别正确；应核对原始 TSV 第 4 列或人工参考文本。禁用 Python socket 连接不等同于题目要求的真正断网人工测试。手动验证步骤及记录模板见 [测试报告](docs/test-report.md)。
+
+可选浏览器脚本依赖 Playwright 和本机 Chrome，不是系统运行或常规 `pytest` 的必要依赖，不在 `requirements.txt` 中。例如在另行准备好浏览器测试工具后：
+
+```bash
+python scripts/browser_smoke.py samples/chinese.wav zh
+python scripts/browser_smoke.py samples/english.wav en
+```
+
+这两条命令需要运行中的 `http://127.0.0.1:8000` 服务及已补齐的样本。当前另两个浏览器回归脚本的限制见测试报告，不要直接当作一键全量验收工具。
+
+## 接口与常见问题
+
+| 方法及路径 | 说明 |
+|---|---|
+| `GET /` | Web 页面 |
+| `GET /health` | 正常返回 HTTP 200 和 `{"status":"ok"}` |
+| `POST /api/transcribe` | `multipart/form-data`，字段为 `file`、`language=zh/en` |
+
+成功返回必需字段 `text`、`language`、`duration_seconds`、`processing_seconds`，另含辅助字段 `detected_language`。`language` 始终是用户请求的模式，不是从输出文字猜测的语言。完整错误码及请求示例见 [系统设计](docs/design.md)。
+
+- 上传大小按 **10 MiB = 10,485,760 字节** 限制，界面文案简写为 10 MB。
+- MP3 改名为 WAV 不会改变实际格式；不支持格式或无法解码时返回错误。
+- 没有语音、语言不确定或模式不匹配会被预检拒绝；重试仍需预检，不会强制放行。
+- 模型未准备或损坏时，`/health` 仍可能正常，但有效语音识别会失败。检查模型四个文件和安装环境。
+- 麦克风权限需在 Chrome/Edge 的当前站点设置中允许；没有设备、设备占用或权限拒绝应分别查看页面原因。
+- 未实现 `/v1/models`；对它的 404 不是健康检查失败。
+- 关闭终端会停止前台服务；页面样式更新后可强制刷新。若出现端口占用，应先识别占用程序，不要直接结束未知进程。
 
 ## FLEURS 数据集接口评测
 
@@ -60,4 +123,6 @@ zh,100,100,100,100.0,23.3179,23.3179,0.620267,0.83981,0.053733,0,0,0
 
 ## 已知情况
 
-本项目正在开发中；Windows 11 验收、正式测试音频及麦克风手动验证尚未完成。详见 `docs/test-report.md`。
+当前默认模型为 small，多数真实模型证据以 `tests/results/1.0.4/` 为准；该轮中文 CER 5.6757%、英文 WER 6.0440%，仅代表指定的 20 条音频。本机平均响应分别约 3.712、3.215 秒，包含预检；不保证 Windows 达到相同速度。仍可能出现同音字、数字书写差异、中英混合音译、漏词或重复。预检短语音拒绝是后加的产品边界，原题未要求最短语音长度，提交前需候选人明确接受并在现场说明。
+
+最终源码、样本授权、真实麦克风与断网结果、Windows 复现及 OpenCode 会话证据的待办状态，统一以 [交付检查清单](docs/delivery-checklist.md) 为准。
